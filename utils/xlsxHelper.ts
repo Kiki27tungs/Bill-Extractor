@@ -1,3 +1,4 @@
+
 import { ExtractedData, BillOfEntry } from '../types';
 
 const escapeXml = (str: string): string => {

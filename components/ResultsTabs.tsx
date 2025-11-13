@@ -1,3 +1,4 @@
+
 import React, { useState, useMemo } from 'react';
 import { ExtractedData, BillOfEntry, SearchableItem } from '../types';
 import { HeaderIcon, FileIcon, JsonIcon, SearchIcon, DashboardIcon } from './Icons';
@@ -64,7 +65,7 @@ const createSearchableList = (data: ExtractedData[] | null): SearchableItem[] =>
 // --- Sub-components for each tab's content ---
 
 const TabContentContainer: React.FC<{children: React.ReactNode}> = ({ children }) => (
-    <div className="p-4 sm:p-6 flex-1 overflow-y-auto bg-white rounded-b-3xl">{children}</div>
+    <div className="p-4 sm:p-6 flex-1 overflow-auto bg-white rounded-b-3xl">{children}</div>
 );
 
 const Section: React.FC<{title: string; children: React.ReactNode}> = ({ title, children }) => (
