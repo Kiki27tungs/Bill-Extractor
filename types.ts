@@ -170,6 +170,7 @@ export interface ExtractedData {
 }
 
 export interface SearchableItem {
+    fileName: string;
     tab: string;
     section: string;
     key: string;

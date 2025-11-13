@@ -10,50 +10,54 @@ import { CostChart } from './CostChart';
 
 
 // --- Helper to create a flat, searchable array from the data ---
-const createSearchableList = (data: BillOfEntry | null): SearchableItem[] => {
+const createSearchableList = (data: ExtractedData[] | null): SearchableItem[] => {
     if (!data) return [];
     const list: SearchableItem[] = [];
     
-    const processObject = (obj: any, tab: string, section: string) => {
+    const processObject = (obj: any, tab: string, section: string, fileName: string) => {
         Object.entries(obj).forEach(([key, value]) => {
             if (typeof value === 'string' || typeof value === 'number') {
-                list.push({ tab, section, key, value: String(value) });
+                list.push({ fileName, tab, section, key, value: String(value) });
             }
         });
     };
 
-    if(data.HEADER) processObject(data.HEADER, 'HEADER', 'Header');
-    if(data["PART I – SUMMARY SECTIONS"]) {
-        Object.entries(data["PART I – SUMMARY SECTIONS"]).forEach(([sectionName, sectionData]) => {
-            processObject(sectionData, 'PART I', sectionName);
-        });
-    }
-    if(data["PART II – INVOICE & VALUATION DETAILS"]) {
-        Object.entries(data["PART II – INVOICE & VALUATION DETAILS"]).forEach(([sectionName, sectionData]) => {
-            if (sectionName === 'ITEM DETAILS') {
-                 (sectionData as any[]).forEach((item, index) => {
-                    Object.entries(item).forEach(([key, value]) => {
-                        list.push({ tab: 'PART II', section: `Item Detail #${index + 1}`, key, value: String(value) });
+    data.forEach(fileData => {
+        const { fileName, data: billOfEntry } = fileData;
+
+        if(billOfEntry.HEADER) processObject(billOfEntry.HEADER, 'HEADER', 'Header', fileName);
+        if(billOfEntry["PART I – SUMMARY SECTIONS"]) {
+            Object.entries(billOfEntry["PART I – SUMMARY SECTIONS"]).forEach(([sectionName, sectionData]) => {
+                processObject(sectionData, 'PART I', sectionName, fileName);
+            });
+        }
+        if(billOfEntry["PART II – INVOICE & VALUATION DETAILS"]) {
+            Object.entries(billOfEntry["PART II – INVOICE & VALUATION DETAILS"]).forEach(([sectionName, sectionData]) => {
+                if (sectionName === 'ITEM DETAILS') {
+                     (sectionData as any[]).forEach((item, index) => {
+                        Object.entries(item).forEach(([key, value]) => {
+                            list.push({ fileName, tab: 'PART II', section: `Item Detail #${index + 1}`, key, value: String(value) });
+                        });
                     });
-                });
-            } else {
-                 processObject(sectionData, 'PART II', sectionName);
-            }
-        });
-    }
-    if(data["PART III – DUTIES"]) {
-         Object.entries(data["PART III – DUTIES"]).forEach(([sectionName, sectionData]) => {
-            if (sectionName === 'ITEM DUTY') {
-                processObject((sectionData as any).Fields, 'PART III', 'Item Duty');
-            } else {
-                Object.entries((sectionData as any)['Duty Types']).forEach(([dutyType, details]) => {
-                    Object.entries(details as object).forEach(([key, value]) => {
-                         list.push({ tab: 'PART III', section: `${sectionName} - ${dutyType}`, key, value: String(value) });
+                } else {
+                     processObject(sectionData, 'PART II', sectionName, fileName);
+                }
+            });
+        }
+        if(billOfEntry["PART III – DUTIES"]) {
+             Object.entries(billOfEntry["PART III – DUTIES"]).forEach(([sectionName, sectionData]) => {
+                if (sectionName === 'ITEM DUTY') {
+                    processObject((sectionData as any).Fields, 'PART III', 'Item Duty', fileName);
+                } else {
+                    Object.entries((sectionData as any)['Duty Types']).forEach(([dutyType, details]) => {
+                        Object.entries(details as object).forEach(([key, value]) => {
+                             list.push({ fileName, tab: 'PART III', section: `${sectionName} - ${dutyType}`, key, value: String(value) });
+                        });
                     });
-                });
-            }
-        });
-    }
+                }
+            });
+        }
+    });
     return list;
 };
 
@@ -65,71 +69,108 @@ const TabContentContainer: React.FC<{children: React.ReactNode}> = ({ children }
 
 const Section: React.FC<{title: string; children: React.ReactNode}> = ({ title, children }) => (
     <div className="mb-6">
-        <h3 className="text-lg font-bold mb-3 text-transparent bg-clip-text bg-gradient-to-r from-purple-600 to-cyan-600 border-b-2 border-slate-200 pb-2">{title}</h3>
+        <h3 className="text-md font-bold mb-3 text-transparent bg-clip-text bg-gradient-to-r from-purple-600 to-cyan-600 border-b-2 border-slate-200 pb-2">{title}</h3>
         {children}
     </div>
 );
 
-const DashboardTab: React.FC<{ data: ExtractedData }> = ({ data }) => (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <div>
-            <h3 className="text-lg font-semibold text-slate-800 mb-4 text-center">Duty Summary Breakdown</h3>
-            <DutyChart dutySummary={data.data['PART I – SUMMARY SECTIONS']['DUTY SUMMARY']} />
-        </div>
-        <div>
-            <h3 className="text-lg font-semibold text-slate-800 mb-4 text-center">Cost & Services Breakdown</h3>
-            <CostChart costData={data.data['PART II – INVOICE & VALUATION DETAILS']['COST & SERVICES']} />
-        </div>
+const FileContentWrapper: React.FC<{ fileName: string; children: React.ReactNode; className?: string }> = ({ fileName, children, className }) => (
+    <div className={`flex-1 min-w-[300px] bg-slate-50/70 p-4 rounded-xl border border-slate-200 ${className}`}>
+        <h4 className="font-bold text-slate-800 mb-3 pb-2 border-b border-slate-300 truncate" title={fileName}>
+            {fileName}
+        </h4>
+        {children}
     </div>
 );
 
-const HeaderTab: React.FC<{ data: ExtractedData }> = ({ data }) => (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-        {Object.entries(data.data.HEADER).map(([key, value]) => (
-            <DataCard key={key} label={key} value={value} />
+
+const DashboardTab: React.FC<{ data: ExtractedData[] }> = ({ data }) => (
+     <div className="flex flex-col xl:flex-row gap-6">
+        {data.map(item => (
+            <FileContentWrapper key={item.fileName} fileName={item.fileName} className="flex-1 min-w-[400px]">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div>
+                        <h3 className="text-lg font-semibold text-slate-800 mb-4 text-center">Duty Summary</h3>
+                        <DutyChart dutySummary={item.data['PART I – SUMMARY SECTIONS']['DUTY SUMMARY']} />
+                    </div>
+                    <div>
+                        <h3 className="text-lg font-semibold text-slate-800 mb-4 text-center">Cost & Services</h3>
+                        <CostChart costData={item.data['PART II – INVOICE & VALUATION DETAILS']['COST & SERVICES']} />
+                    </div>
+                </div>
+            </FileContentWrapper>
         ))}
     </div>
 );
 
-const Part1Tab: React.FC<{ data: ExtractedData }> = ({ data }) => {
-    const part1 = data.data["PART I – SUMMARY SECTIONS"];
+const HeaderTab: React.FC<{ data: ExtractedData[] }> = ({ data }) => (
+    <div className="flex flex-col lg:flex-row gap-6">
+        {data.map(item => (
+            <FileContentWrapper key={item.fileName} fileName={item.fileName}>
+                <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                    {Object.entries(item.data.HEADER).map(([key, value]) => (
+                        <DataCard key={key} label={key} value={value} />
+                    ))}
+                </div>
+            </FileContentWrapper>
+        ))}
+    </div>
+);
+
+const Part1Tab: React.FC<{ data: ExtractedData[] }> = ({ data }) => {
     return (
-        <div className="space-y-6">
-            <Section title="Status"><DataTable data={part1.STATUS} /></Section>
-            <Section title="Duty Summary"><DataTable data={part1["DUTY SUMMARY"]} /></Section>
-            <Section title="Challan Detail"><DataTable data={part1["CHALLAN DETAIL"]} /></Section>
-            <Section title="Invoice Detail Summary"><DataTable data={part1["INVOICE DETAIL SUMMARY"]} /></Section>
+        <div className="flex flex-col lg:flex-row gap-6">
+            {data.map(item => (
+                <FileContentWrapper key={item.fileName} fileName={item.fileName}>
+                    <div className="space-y-6">
+                        <Section title="Status"><DataTable data={item.data["PART I – SUMMARY SECTIONS"].STATUS} /></Section>
+                        <Section title="Duty Summary"><DataTable data={item.data["PART I – SUMMARY SECTIONS"]["DUTY SUMMARY"]} /></Section>
+                        <Section title="Challan Detail"><DataTable data={item.data["PART I – SUMMARY SECTIONS"]["CHALLAN DETAIL"]} /></Section>
+                        <Section title="Invoice Detail Summary"><DataTable data={item.data["PART I – SUMMARY SECTIONS"]["INVOICE DETAIL SUMMARY"]} /></Section>
+                    </div>
+                </FileContentWrapper>
+            ))}
         </div>
     );
 };
-const Part2Tab: React.FC<{ data: ExtractedData }> = ({ data }) => {
-    const part2 = data.data["PART II – INVOICE & VALUATION DETAILS"];
+const Part2Tab: React.FC<{ data: ExtractedData[] }> = ({ data }) => {
     return (
-        <div className="space-y-6">
-            <Section title="Transacting Parties"><DataTable data={part2["TRANSACTING PARTIES"]} /></Section>
-            <Section title="Cost & Services"><DataTable data={part2["COST & SERVICES"]} /></Section>
-            <Section title="Item Details"><ItemDetailsTable items={part2["ITEM DETAILS"]} /></Section>
+        <div className="flex flex-col lg:flex-row gap-6">
+            {data.map(item => (
+                 <FileContentWrapper key={item.fileName} fileName={item.fileName}>
+                    <div className="space-y-6">
+                        <Section title="Transacting Parties"><DataTable data={item.data["PART II – INVOICE & VALUATION DETAILS"]["TRANSACTING PARTIES"]} /></Section>
+                        <Section title="Cost & Services"><DataTable data={item.data["PART II – INVOICE & VALUATION DETAILS"]["COST & SERVICES"]} /></Section>
+                        <Section title="Item Details"><ItemDetailsTable items={item.data["PART II – INVOICE & VALUATION DETAILS"]["ITEM DETAILS"]} /></Section>
+                    </div>
+                </FileContentWrapper>
+            ))}
         </div>
     );
 };
-const Part3Tab: React.FC<{ data: ExtractedData }> = ({ data }) => {
-    const part3 = data.data["PART III – DUTIES"];
+const Part3Tab: React.FC<{ data: ExtractedData[] }> = ({ data }) => {
     return (
-        <div className="space-y-6">
-            <Section title="Item Duty"><DataTable data={part3["ITEM DUTY"].Fields} /></Section>
-            <Section title="Other Duties"><OtherDutiesTable data={part3["OTHER DUTIES"]} /></Section>
-            <Section title="Other Duties – A"><OtherDutiesTable data={part3["OTHER DUTIES – A"]} /></Section>
+        <div className="flex flex-col lg:flex-row gap-6">
+            {data.map(item => (
+                <FileContentWrapper key={item.fileName} fileName={item.fileName}>
+                    <div className="space-y-6">
+                        <Section title="Item Duty"><DataTable data={item.data["PART III – DUTIES"]["ITEM DUTY"].Fields} /></Section>
+                        <Section title="Other Duties"><OtherDutiesTable data={item.data["PART III – DUTIES"]["OTHER DUTIES"]} /></Section>
+                        <Section title="Other Duties – A"><OtherDutiesTable data={item.data["PART III – DUTIES"]["OTHER DUTIES – A"]} /></Section>
+                    </div>
+                 </FileContentWrapper>
+            ))}
         </div>
     );
 };
 
-const JsonTab: React.FC<{ data: ExtractedData }> = ({ data }) => (
+const JsonTab: React.FC<{ data: ExtractedData[] }> = ({ data }) => (
     <pre className="text-xs text-left bg-slate-800 text-slate-100 p-4 rounded-xl whitespace-pre-wrap break-all">
-        {JSON.stringify(data.data, null, 2)}
+        {JSON.stringify(data, null, 2)}
     </pre>
 );
 
-const SearchTab: React.FC<{ data: BillOfEntry | null }> = ({ data }) => {
+const SearchTab: React.FC<{ data: ExtractedData[] | null }> = ({ data }) => {
     const [searchTerm, setSearchTerm] = useState('');
     const searchableList = useMemo(() => createSearchableList(data), [data]);
 
@@ -148,7 +189,7 @@ const SearchTab: React.FC<{ data: BillOfEntry | null }> = ({ data }) => {
             <div className="relative mb-4">
                 <input
                     type="text"
-                    placeholder="Search all extracted fields..."
+                    placeholder="Search all extracted fields across all files..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     className="w-full bg-white rounded-full py-3 pl-12 pr-4 border border-slate-300 focus:outline-none focus:ring-2 focus:ring-pink-500 transition"
@@ -163,6 +204,7 @@ const SearchTab: React.FC<{ data: BillOfEntry | null }> = ({ data }) => {
                         {filteredResults.length > 0 ? (
                              filteredResults.map((item, index) => (
                                 <li key={index} className="bg-slate-50 border border-slate-200 p-3 rounded-lg">
+                                    <p className="text-xs font-bold text-slate-500 truncate">{item.fileName}</p>
                                     <div className="text-xs text-pink-600 font-semibold">{item.tab} &gt; {item.section}</div>
                                     <div className="text-sm font-bold text-slate-800">{item.key}</div>
                                     <div className="text-sm text-cyan-800 break-all">{item.value}</div>
@@ -201,7 +243,7 @@ const tabColorClasses = {
 };
 
 interface ResultsTabsProps {
-    data: ExtractedData | null;
+    data: ExtractedData[];
     isLoading: boolean;
     error: string | null;
     activeTab: string;
@@ -223,7 +265,7 @@ export const ResultsTabs: React.FC<ResultsTabsProps> = ({ data, isLoading, error
                 </div>
             );
         }
-        if (error) {
+        if (error && data.length === 0) {
             return (
                  <div className="flex flex-col items-center justify-center h-full text-center p-4 bg-white rounded-b-3xl">
                     <div className="text-5xl mb-4">😥</div>
@@ -232,25 +274,26 @@ export const ResultsTabs: React.FC<ResultsTabsProps> = ({ data, isLoading, error
                 </div>
             );
         }
-        if (!data) {
+        if (data.length === 0) {
              return (
                 <div className="flex flex-col items-center justify-center h-full text-center bg-white rounded-b-3xl">
                     <div className="text-5xl mb-4">✨</div>
                     <p className="text-lg font-bold">Ready to Extract</p>
-                    <p className="text-slate-500">Upload a Bill of Entry PDF to begin.</p>
+                    <p className="text-slate-500">Upload one or more Bill of Entry PDFs to begin.</p>
                 </div>
             );
         }
         
         return (
             <TabContentContainer>
+                {error && <div className="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 mb-4 rounded" role="alert"><p className="font-bold">Extraction Warning</p><p>{error}</p></div>}
                 {activeTab === 'DASHBOARD' && <DashboardTab data={data} />}
                 {activeTab === 'HEADER' && <HeaderTab data={data} />}
                 {activeTab === 'PART I' && <Part1Tab data={data} />}
                 {activeTab === 'PART II' && <Part2Tab data={data} />}
                 {activeTab === 'PART III' && <Part3Tab data={data} />}
                 {activeTab === 'JSON' && <JsonTab data={data} />}
-                {activeTab === 'SEARCH' && <SearchTab data={data.data} />}
+                {activeTab === 'SEARCH' && <SearchTab data={data} />}
             </TabContentContainer>
         );
     };
