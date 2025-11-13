@@ -1,0 +1,5 @@
+{
+  "name": "Bill of Entry Extractor",
+  "description": "An intelligent application that extracts data from Indian Custom Bill of Entry PDFs, summarizes the information in tables and charts, and allows exporting the data to CSV.",
+  "requestFramePermissions": []
+}
